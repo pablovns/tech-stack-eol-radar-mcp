@@ -1,0 +1,351 @@
+{
+  "name": "Tech Stack EOL Compliance Radar & SOC2 Weekly Digest",
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## Setup & Credentials Guide\n\n1. **Apify API Credential:** On **Query Tech Stack EOL Radar on Apify**, create an **HTTP Header Auth** credential with:\n   - **Header Name:** `Authorization`\n   - **Value:** `Bearer YOUR_APIFY_API_TOKEN`\n2. **Actor Configured:** **Define Monitored Tech Stack** points to the published Actor `pablovns~tech-stack-eol-radar` (ID: `c7ReeicNC7gFMT8m0`, https://apify.com/pablovns/tech-stack-eol-radar). Customize:\n   - `stacks`: list your `{ product, cycle }` items (e.g. `nodejs`, `postgresql`, `python`, `ubuntu`, `redis`, `kubernetes`)\n   - `warningDays` (`90`) and `criticalDays` (`30`)\n3. **Connect Downstream Channels:** Attach Slack, Email, Jira, or Linear to **Format High-Priority Compliance Alert**, and Google Sheets, Notion, or Postgres to **Log Healthy Stack Audit Summary**.\n4. **Activate Schedule:** Toggle the workflow active to run automated weekly compliance checks.\n\n*No hardcoded tokens, personal credential IDs, or tracking links are included in this template.*",
+        "height": 340,
+        "width": 480
+      },
+      "id": "sticky-setup-credentials",
+      "name": "Setup & Credentials Guide",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        180,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## Risk Classification & Alert Routing\n\n**Classify Risk Tiers and Build Digest** groups every checked runtime/database into 5 tiers:\n- **EOL_EXPIRED (CRITICAL):** Past end-of-life date — immediate upgrade required\n- **WARNING_30D (HIGH):** Reaches EOL within `criticalDays` (default 30 days)\n- **WARNING_90D (MEDIUM):** Reaches EOL within `warningDays` (default 90 days)\n- **SAFE (LOW):** Actively supported beyond the warning window\n- **UNKNOWN:** Not matched in `endoflife.date` (verify manually)\n\n**Branch Logic (`actionableCount > 0`):**\n- **True branch → Format High-Priority Compliance Alert:** Produces ready-to-send Slack Markdown & plain-text Executive Digest with `daysUntilEol` and `recommendedUpgradeLabel`.\n- **False branch → Log Healthy Stack Audit Summary:** Emits a timestamped SOC2/ISO27001 evidence record even when zero stacks are expiring.",
+        "height": 340,
+        "width": 520
+      },
+      "id": "sticky-risk-routing",
+      "name": "Risk Classification & Alert Routing",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        880,
+        40
+      ]
+    },
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "weeks",
+              "weeksInterval": 1
+            }
+          ]
+        }
+      },
+      "id": "trigger-weekly-compliance",
+      "name": "Weekly Stack Compliance Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        200,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "config-actor-id",
+              "name": "actorId",
+              "value": "pablovns~tech-stack-eol-radar",
+              "type": "string"
+            },
+            {
+              "id": "config-warning-days",
+              "name": "warningDays",
+              "value": 90,
+              "type": "number"
+            },
+            {
+              "id": "config-critical-days",
+              "name": "criticalDays",
+              "value": 30,
+              "type": "number"
+            },
+            {
+              "id": "config-include-unknown",
+              "name": "includeUnknown",
+              "value": true,
+              "type": "boolean"
+            },
+            {
+              "id": "config-stacks",
+              "name": "stacks",
+              "value": "={{ [{ product: 'nodejs', cycle: '18' }, { product: 'postgresql', cycle: '13' }, { product: 'python', cycle: '3.9' }, { product: 'ubuntu', cycle: '20.04' }] }}",
+              "type": "array"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-monitored-stack",
+      "name": "Define Monitored Tech Stack",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        440,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://api.apify.com/v2/acts/' + $json.actorId + '/run-sync-get-dataset-items' }}",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ stacks: $json.stacks, warningDays: $json.warningDays, criticalDays: $json.criticalDays, includeUnknown: $json.includeUnknown }) }}",
+        "options": {
+          "timeout": 60000
+        }
+      },
+      "id": "http-query-eol-radar",
+      "name": "Query Tech Stack EOL Radar on Apify",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        680,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const rawItems = $input.all().flatMap((entry) => (Array.isArray(entry.json) ? entry.json : [entry.json])).filter((item) => item && typeof item === 'object' && Object.keys(item).length > 0);\n\nconst tiers = {\n  EOL_EXPIRED: [],\n  WARNING_30D: [],\n  WARNING_90D: [],\n  SAFE: [],\n  UNKNOWN: [],\n};\n\nfor (const item of rawItems) {\n  const normalizedStatus = typeof item.status === 'string' ? item.status.toUpperCase() : 'UNKNOWN';\n  if (normalizedStatus === 'EOL_EXPIRED') {\n    tiers.EOL_EXPIRED.push(item);\n  } else if (normalizedStatus === 'WARNING_30D') {\n    tiers.WARNING_30D.push(item);\n  } else if (normalizedStatus === 'WARNING_90D') {\n    tiers.WARNING_90D.push(item);\n  } else if (normalizedStatus === 'SAFE') {\n    tiers.SAFE.push(item);\n  } else {\n    tiers.UNKNOWN.push(item);\n  }\n}\n\nconst formatWindow = (item) => {\n  if (item.found === false || item.status === 'UNKNOWN') {\n    return 'not found in endoflife.date (manual verification required)';\n  }\n  if (typeof item.daysUntilEol !== 'number' || Number.isNaN(item.daysUntilEol)) {\n    return item.eolDate ? `EOL: ${item.eolDate}` : 'EOL date unavailable';\n  }\n  if (item.daysUntilEol < 0) {\n    return `expired ${Math.abs(item.daysUntilEol)}d ago (EOL: ${item.eolDate || 'unknown'})`;\n  }\n  if (item.daysUntilEol === 0) {\n    return `expires today (EOL: ${item.eolDate || 'unknown'})`;\n  }\n  return `${item.daysUntilEol}d remaining (EOL: ${item.eolDate || 'unknown'})`;\n};\n\nconst formatItemPlain = (item) => {\n  const name = item.label || item.product || 'unknown';\n  const cycle = item.cycle ?? 'n/a';\n  const upgrade = item.recommendedUpgradeLabel || item.recommendedUpgradeCycle || 'N/A';\n  const windowText = formatWindow(item);\n  return `- ${name} ${cycle} | ${windowText} | Upgrade target: ${upgrade}`;\n};\n\nconst formatItemSlack = (item) => {\n  const name = item.label || item.product || 'unknown';\n  const cycle = item.cycle ?? 'n/a';\n  const upgrade = item.recommendedUpgradeLabel || item.recommendedUpgradeCycle || 'N/A';\n  const windowText = formatWindow(item);\n  return `• *${name} ${cycle}* — ${windowText} | Recommended: \\`${upgrade}\\``;\n};\n\nconst counts = {\n  totalChecked: rawItems.length,\n  eolExpired: tiers.EOL_EXPIRED.length,\n  warning30d: tiers.WARNING_30D.length,\n  warning90d: tiers.WARNING_90D.length,\n  safe: tiers.SAFE.length,\n  unknown: tiers.UNKNOWN.length,\n};\n\nconst actionableCount = counts.eolExpired + counts.warning30d + counts.warning90d;\n\nlet overallPosture = 'COMPLIANT';\nif (counts.eolExpired > 0) {\n  overallPosture = 'CRITICAL';\n} else if (counts.warning30d > 0) {\n  overallPosture = 'HIGH';\n} else if (counts.warning90d > 0) {\n  overallPosture = 'MEDIUM';\n} else if (counts.unknown > 0) {\n  overallPosture = 'REVIEW';\n}\n\nconst checkedAt = rawItems.find((i) => i.checkedAt)?.checkedAt || new Date().toISOString();\n\nconst plainSections = [\n  `Tech Stack EOL Compliance Digest (${checkedAt})`,\n  `Overall Posture: ${overallPosture} | Checked: ${counts.totalChecked} | Actionable: ${actionableCount}`,\n  `Summary: EOL_EXPIRED=${counts.eolExpired}, WARNING_30D=${counts.warning30d}, WARNING_90D=${counts.warning90d}, SAFE=${counts.safe}, UNKNOWN=${counts.unknown}`,\n];\n\nconst slackSections = [\n  `*Tech Stack EOL Compliance Digest* (${checkedAt})`,\n  `*Posture:* \\`${overallPosture}\\` | *Checked:* ${counts.totalChecked} | *Actionable:* ${actionableCount}`,\n  `Expired: *${counts.eolExpired}* | <=30d: *${counts.warning30d}* | <=90d: *${counts.warning90d}* | Safe: *${counts.safe}* | Unknown: *${counts.unknown}*`,\n];\n\nconst tierMeta = [\n  ['EOL_EXPIRED', 'CRITICAL — End-of-Life Expired'],\n  ['WARNING_30D', 'HIGH — Expiring Within 30 Days'],\n  ['WARNING_90D', 'MEDIUM — Expiring Within 90 Days'],\n  ['UNKNOWN', 'REVIEW — Unmatched Items'],\n  ['SAFE', 'LOW — Supported Stacks'],\n];\n\nfor (const [key, title] of tierMeta) {\n  if (tiers[key].length === 0) continue;\n  plainSections.push('', `[${title}] (${tiers[key].length})`, ...tiers[key].map(formatItemPlain));\n  slackSections.push('', `*${title} (${tiers[key].length})*`, ...tiers[key].map(formatItemSlack));\n}\n\nreturn [\n  {\n    json: {\n      checkedAt,\n      overallPosture,\n      actionableCount,\n      counts,\n      executiveDigest: plainSections.join('\\n'),\n      slackMarkdown: slackSections.join('\\n'),\n      itemsByTier: tiers,\n    },\n  },\n];"
+      },
+      "id": "code-classify-risk-digest",
+      "name": "Classify Risk Tiers and Build Digest",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        920,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "cond-actionable-gt-zero",
+              "leftValue": "={{ $json.actionableCount }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-route-expiring-stacks",
+      "name": "Route Critical or Expiring Stacks",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [
+        1160,
+        480
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "alert-severity",
+              "name": "severity",
+              "value": "={{ $json.overallPosture }}",
+              "type": "string"
+            },
+            {
+              "id": "alert-subject",
+              "name": "alertSubject",
+              "value": "={{ '[' + $json.overallPosture + '] Tech Stack EOL Alert — ' + $json.actionableCount + ' stack(s) require action' }}",
+              "type": "string"
+            },
+            {
+              "id": "alert-actionable-count",
+              "name": "actionableCount",
+              "value": "={{ $json.actionableCount }}",
+              "type": "number"
+            },
+            {
+              "id": "alert-slack-markdown",
+              "name": "slackMarkdown",
+              "value": "={{ $json.slackMarkdown }}",
+              "type": "string"
+            },
+            {
+              "id": "alert-executive-digest",
+              "name": "executiveDigest",
+              "value": "={{ $json.executiveDigest }}",
+              "type": "string"
+            },
+            {
+              "id": "alert-checked-at",
+              "name": "checkedAt",
+              "value": "={{ $json.checkedAt }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-high-priority-alert",
+      "name": "Format High-Priority Compliance Alert",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1420,
+        380
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "audit-status",
+              "name": "auditStatus",
+              "value": "={{ $json.counts.unknown > 0 ? 'COMPLIANT_WITH_UNMATCHED_ITEMS' : 'COMPLIANT_NO_EXPIRING_STACKS' }}",
+              "type": "string"
+            },
+            {
+              "id": "audit-posture",
+              "name": "overallPosture",
+              "value": "={{ $json.overallPosture }}",
+              "type": "string"
+            },
+            {
+              "id": "audit-total-checked",
+              "name": "totalChecked",
+              "value": "={{ $json.counts.totalChecked }}",
+              "type": "number"
+            },
+            {
+              "id": "audit-safe-count",
+              "name": "safeCount",
+              "value": "={{ $json.counts.safe }}",
+              "type": "number"
+            },
+            {
+              "id": "audit-unknown-count",
+              "name": "unknownCount",
+              "value": "={{ $json.counts.unknown }}",
+              "type": "number"
+            },
+            {
+              "id": "audit-summary",
+              "name": "auditEvidenceSummary",
+              "value": "={{ $json.executiveDigest }}",
+              "type": "string"
+            },
+            {
+              "id": "audit-checked-at",
+              "name": "checkedAt",
+              "value": "={{ $json.checkedAt }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "set-healthy-audit-log",
+      "name": "Log Healthy Stack Audit Summary",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1420,
+        580
+      ]
+    }
+  ],
+  "connections": {
+    "Weekly Stack Compliance Schedule": {
+      "main": [
+        [
+          {
+            "node": "Define Monitored Tech Stack",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Define Monitored Tech Stack": {
+      "main": [
+        [
+          {
+            "node": "Query Tech Stack EOL Radar on Apify",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Query Tech Stack EOL Radar on Apify": {
+      "main": [
+        [
+          {
+            "node": "Classify Risk Tiers and Build Digest",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Classify Risk Tiers and Build Digest": {
+      "main": [
+        [
+          {
+            "node": "Route Critical or Expiring Stacks",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Route Critical or Expiring Stacks": {
+      "main": [
+        [
+          {
+            "node": "Format High-Priority Compliance Alert",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Log Healthy Stack Audit Summary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": []
+}
