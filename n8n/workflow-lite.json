@@ -4,8 +4,8 @@
     {
       "parameters": {
         "content": "## Setup & Credentials Guide\n\n1. **Apify API Credential:** On **Query Tech Stack EOL Radar on Apify**, create an **HTTP Header Auth** credential with:\n   - **Header Name:** `Authorization`\n   - **Value:** `Bearer YOUR_APIFY_API_TOKEN`\n2. **Actor Configured:** **Define Monitored Tech Stack** points to the published Actor `pablovns~tech-stack-eol-radar` (ID: `c7ReeicNC7gFMT8m0`, https://apify.com/pablovns/tech-stack-eol-radar). Customize:\n   - `stacks`: list your `{ product, cycle }` items (e.g. `nodejs`, `postgresql`, `python`, `ubuntu`, `redis`, `kubernetes`)\n   - `warningDays` (`90`) and `criticalDays` (`30`)\n3. **Connect Downstream Channels:** Attach Slack, Email, Jira, or Linear to **Format High-Priority Compliance Alert**, and Google Sheets, Notion, or Postgres to **Log Healthy Stack Audit Summary**.\n4. **Activate Schedule:** Toggle the workflow active to run automated weekly compliance checks.\n\n*No hardcoded tokens, personal credential IDs, or tracking links are included in this template.*",
-        "height": 340,
-        "width": 480
+        "height": 420,
+        "width": 540
       },
       "id": "sticky-setup-credentials",
       "name": "Setup & Credentials Guide",
@@ -13,22 +13,22 @@
       "typeVersion": 1,
       "position": [
         180,
-        40
+        -40
       ]
     },
     {
       "parameters": {
         "content": "## Risk Classification & Alert Routing\n\n**Classify Risk Tiers and Build Digest** groups every checked runtime/database into 5 tiers:\n- **EOL_EXPIRED (CRITICAL):** Past end-of-life date — immediate upgrade required\n- **WARNING_30D (HIGH):** Reaches EOL within `criticalDays` (default 30 days)\n- **WARNING_90D (MEDIUM):** Reaches EOL within `warningDays` (default 90 days)\n- **SAFE (LOW):** Actively supported beyond the warning window\n- **UNKNOWN:** Not matched in `endoflife.date` (verify manually)\n\n**Branch Logic (`actionableCount > 0`):**\n- **True branch → Format High-Priority Compliance Alert:** Produces ready-to-send Slack Markdown & plain-text Executive Digest with `daysUntilEol` and `recommendedUpgradeLabel`.\n- **False branch → Log Healthy Stack Audit Summary:** Emits a timestamped SOC2/ISO27001 evidence record even when zero stacks are expiring.",
-        "height": 340,
-        "width": 520
+        "height": 420,
+        "width": 540
       },
       "id": "sticky-risk-routing",
       "name": "Risk Classification & Alert Routing",
       "type": "n8n-nodes-base.stickyNote",
       "typeVersion": 1,
       "position": [
-        880,
-        40
+        860,
+        -40
       ]
     },
     {
