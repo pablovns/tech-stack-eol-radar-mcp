@@ -1,0 +1,27 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.pablovns/tech-stack-eol-radar",
+  "title": "Tech Stack EOL Radar",
+  "description": "Check EOL dates, compliance risk, and LTS upgrades for 350+ runtimes via endoflife.date.",
+  "repository": {
+    "url": "https://github.com/pablovns/tech-stack-eol-radar-mcp",
+    "source": "github"
+  },
+  "websiteUrl": "https://apify.com/pablovns/tech-stack-eol-radar",
+  "version": "1.0.0",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://pablovns--tech-stack-eol-radar.apify.actor/mcp",
+      "headers": [
+        {
+          "name": "Authorization",
+          "description": "Apify API token in Bearer format: Bearer <YOUR_APIFY_API_TOKEN>",
+          "isRequired": true,
+          "isSecret": true,
+          "value": "Bearer {apify_api_token}"
+        }
+      ]
+    }
+  ]
+}
